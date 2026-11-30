@@ -9,20 +9,13 @@ type t =
   ; mutable working_geometry : Rect.t
   }
 
-let create proxy ~output_handler ~shell_proxy ~shell_handler =
-  let layer_shell_proxy =
-    River_layer_shell.get_output shell_proxy ~output:proxy (shell_handler proxy)
-  in
-  let output =
-    { proxy
-    ; geometry = Rect.empty
-    ; layer_shell_proxy
-    ; working_geometry = Rect.empty
-    ; name = 0l
-    }
-  in
-  Wayland.Proxy.Handler.attach proxy (output_handler output);
-  output
+let create proxy layer_shell_proxy =
+  { proxy
+  ; layer_shell_proxy
+  ; geometry = Rect.empty
+  ; working_geometry = Rect.empty
+  ; name = 0l
+  }
 ;;
 
 let destroy output =

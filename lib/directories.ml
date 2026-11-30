@@ -10,7 +10,7 @@ let src_file_name = config_dir ^ "/config.ml"
 let state_file_name = data_dir ^ "/ghola.state"
 
 let ensure_exists ~fs =
+  let open Eio.Path in
   [ cache_dir; config_dir; data_dir ]
-  |> List.map (fun dir -> Eio.Path.(fs / dir))
-  |> List.iter (Eio.Path.mkdirs ~exists_ok:true ~perm:0o755)
+  |> List.iter (fun dir -> mkdirs ~exists_ok:true ~perm:0o755 (fs / dir))
 ;;

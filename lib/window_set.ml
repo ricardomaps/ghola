@@ -11,13 +11,12 @@ module WindowMap = struct
   include M
 
   let yojson_of_t yojson_of_a m =
-    M.bindings m |> List.map (Pair.map_snd yojson_of_a) |> [%yojson_of: (string * _) list]
+    `Assoc (M.bindings m |> List.map (fun (k, v) -> k, yojson_of_a v))
   ;;
 
-  let t_of_yojson a_of_yojson json =
-    [%of_yojson: (string * _) list] json
-    |> List.map (Pair.map_snd a_of_yojson)
-    |> M.of_list
+  let t_of_yojson a_of_yojson = function
+    | `Assoc kvs -> List.map (Pair.map_snd a_of_yojson) kvs |> M.of_list
+    | _ -> failwith "WindowMap.t_of_yojson: expected an object"
   ;;
 end
 

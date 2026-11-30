@@ -1,6 +1,6 @@
 open Containers
 
-type 'a t = string -> Wm.t -> 'a
+type 'a t = string -> Layout.t Wm.t -> 'a
 
 let return x = fun _ _ -> x
 let map f q = fun window wm -> f (q window wm)

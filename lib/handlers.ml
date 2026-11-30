@@ -25,7 +25,7 @@ let xkb_binding_handler wm action =
   end
 ;;
 
-let output_handler (wm : Wm.t) output =
+let output_handler (wm : _ Wm.t) output =
   object
     inherit [_] River_output.v4
     method bind_version = `V4
@@ -61,7 +61,7 @@ let shell_output_handler wm output_proxy =
   end
 ;;
 
-let seat_handler (wm : Wm.t) seat =
+let seat_handler (wm : _ Wm.t) seat =
   object
     inherit [_] River_seat.v4
     method bind_version = `V4
@@ -82,7 +82,7 @@ let seat_handler (wm : Wm.t) seat =
       if wm.config.focus_follows_mouse
       then Wm.windows (Window_set.focus_window window.identifier) wm
 
-    method on_op_release _ = Wm.cancel_operation seat wm
+    method on_op_release _ = Manage.cancel_operation seat wm
 
     method on_op_delta proxy ~dx ~dy =
       Option.iter (Operation.set_delta ~dx ~dy) seat.operation
@@ -93,7 +93,7 @@ let seat_handler (wm : Wm.t) seat =
   end
 ;;
 
-let shell_seat_handler (wm : Wm.t) =
+let shell_seat_handler (wm : _ Wm.t) =
   object
     inherit [_] River_layer_shell_seat.v1
     method on_focus_none _ = wm.layer_focus <- false
@@ -120,7 +120,7 @@ let window_handler wm window =
         (fun (seat : Seat.t) ->
            let w_opt = Option.map Operation.window seat.operation in
            if Option.equal String.equal w_opt (Some window.identifier)
-           then Wm.cancel_operation seat wm)
+           then Manage.cancel_operation seat wm)
         wm.seats;
       if Option.equal String.equal wm.hovered_window (Some window.identifier)
       then wm.hovered_window <- None
@@ -146,6 +146,7 @@ let window_handler wm window =
     method on_identifier data ~identifier =
       window.identifier <- identifier;
       Wm.add_window identifier window wm;
+      Wm.defer wm (fun () -> wm.config.manage_hook identifier wm);
       if not @@ Window_set.window_mem identifier wm.window_set
       then Wm.windows (Window_set.insert_up window.identifier) wm
 
@@ -160,7 +161,7 @@ let window_handler wm window =
   end
 ;;
 
-let pointer_binding_handler (wm : Wm.t) action =
+let pointer_binding_handler (wm : _ Wm.t) action =
   object
     inherit [_] River_pointer_binding.v4
     method on_released data = ()
@@ -170,7 +171,24 @@ let pointer_binding_handler (wm : Wm.t) action =
   end
 ;;
 
-let window_manager_handler (wm : Wm.t Lazy.t) =
+let get_xkb_binding (wm : _ Wm.t) seat ((modifiers, keysym), action) =
+  let keysym = Int32.of_int @@ Xkbcommon.Keysym.to_int keysym in
+  let handler = xkb_binding_handler wm action in
+  River_xkb_bindings.get_xkb_binding
+    wm.xkb_bindings_proxy
+    handler
+    ~seat
+    ~modifiers
+    ~keysym
+;;
+
+let get_pointer_binding wm seat_proxy ((modifiers, button), action) =
+  let button = Button.to_int32 button in
+  let handler = pointer_binding_handler wm action in
+  River_seat.get_pointer_binding seat_proxy handler ~modifiers ~button
+;;
+
+let window_manager_handler wm =
   object
     inherit [_] River_window_manager.v4
 
@@ -179,62 +197,57 @@ let window_manager_handler (wm : Wm.t Lazy.t) =
       Stdlib.exit 1
 
     method on_window data proxy =
-      let (lazy wm) = wm in
       let window = Window.create proxy ~handler:(window_handler wm) in
       Wm.defer wm (fun () ->
-        Option.bind window.parent (fun parent ->
-          Window_set.find_tag parent.identifier wm.window_set)
-        |> Option.iter (fun tag ->
-          Wm.windows (Window_set.shift_window tag window.identifier) wm);
+        River_window.use_ssd window.proxy;
+        (match window.parent with
+         | None -> ()
+         | Some parent ->
+           Window_set.find_tag parent.identifier wm.window_set
+           |> Option.iter (fun parent_tag ->
+             Wm.windows (Window_set.shift_window parent_tag window.identifier) wm));
         if Window.has_parent window || Window.is_fixed_sized window
-        then Wm.windows (Window_set.float window.identifier) wm;
-        wm.config.manage_hook window.identifier wm)
+        then Wm.windows (Window_set.float window.identifier) wm)
 
     method on_seat _ proxy =
-      let (lazy wm) = wm in
-      let seat =
-        Seat.create
-          proxy
-          ~keys:(wm.config.keys wm.config)
-          ~pointer_bindings:wm.config.pointer_bindings
-          ~seat_handler:(seat_handler wm)
-          ~xkb_handler:(xkb_binding_handler wm)
-          ~pointer_handler:(pointer_binding_handler wm)
-          ~shell_handler:(shell_seat_handler wm)
-          ~bindings_proxy:wm.xkb_bindings_proxy
-          ~shell_proxy:wm.layer_shell_proxy
+      let keys = List.map (get_xkb_binding wm proxy) (wm.config.keys wm.config) in
+      let pointer_bindings =
+        List.map (get_pointer_binding wm proxy) wm.config.pointer_bindings
       in
+      let shell_proxy =
+        River_layer_shell.get_seat
+          wm.layer_shell_proxy
+          (shell_seat_handler wm)
+          ~seat:proxy
+      in
+      let seat = Seat.create proxy ~keys ~pointer_bindings ~shell_proxy in
       Wm.add_seat seat wm;
       Wm.defer wm (fun () ->
         List.iter River_xkb_binding.enable seat.bindings;
-        List.iter River_pointer_binding.enable seat.pointer_bindings)
+        List.iter River_pointer_binding.enable seat.pointer_bindings);
+      Wayland.Proxy.Handler.attach proxy (seat_handler wm seat)
 
     method on_output _ proxy =
-      let (lazy wm) = wm in
-      ignore
-        (Output.create
-           proxy
-           ~output_handler:(output_handler wm)
-           ~shell_proxy:wm.layer_shell_proxy
-           ~shell_handler:(shell_output_handler wm))
+      let layer_shell_proxy =
+        River_layer_shell.get_output
+          wm.layer_shell_proxy
+          ~output:proxy
+          (shell_output_handler wm proxy)
+      in
+      let output = Output.create proxy layer_shell_proxy in
+      Wayland.Proxy.Handler.attach proxy (output_handler wm output)
 
     method on_render_start proxy =
-      let (lazy wm) = wm in
-      Wm.render_start wm;
+      Manage.render_start wm;
       River_window_manager.render_finish proxy
 
-    method on_manage_start _ =
-      let (lazy wm) = wm in
-      Wm.manage_start wm;
-      River_window_manager.manage_finish wm.window_manager_proxy
+    method on_manage_start proxy =
+      Manage.manage_start wm;
+      River_window_manager.manage_finish proxy
 
     method on_finished _ =
-      let (lazy wm) = wm in
-      if wm.restart
-      then
-        let open Directories in
-        Unix.execv bin_file_name [| bin_file_name |]
-      else Stdlib.exit 0
+      let open Directories in
+      if wm.restart then Unix.execv bin_file_name [| bin_file_name |] else Stdlib.exit 0
 
     method on_session_unlocked _ = ()
     method on_session_locked _ = ()

@@ -1,10 +1,9 @@
 open Message
+open Layout
 
 type Message.t += FirstLayout | NextLayout | NextNoWrap | JumpToLayout of string
 
-module Make (L : Glayout.S) (R : Glayout.S) = struct
-  type wm = Wm.t
-
+module Make (L : Layout.S) (R : Layout.S) = struct
   type clr =
     | CL
     | CR
@@ -103,3 +102,9 @@ module Make (L : Glayout.S) (R : Glayout.S) = struct
          |> Option.map (fun right -> { layout with right }))
   ;;
 end
+
+let ( ||| ) (Layout ((module L), l)) (Layout ((module R), r)) =
+  let module F = Make (L) (R) in
+  let t : F.t = { current = CL; left = l; right = r } in
+  Layout ((module F), t)
+;;

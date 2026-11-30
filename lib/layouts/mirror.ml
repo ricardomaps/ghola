@@ -1,5 +1,6 @@
-module Make (L : Glayout.S) = struct
-  type wm = Wm.t
+open Layout
+
+module Make (L : Layout.S) = struct
   type t = Mirror of L.t [@@deriving yojson]
 
   let description (Mirror l) = "Mirror " ^ L.description l
@@ -16,3 +17,5 @@ module Make (L : Glayout.S) = struct
     tiles, state
   ;;
 end
+
+let mirror (Layout ((module L), l)) = Layout ((module Make (L)), Mirror l)

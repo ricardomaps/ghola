@@ -1,19 +1,20 @@
 module type S = sig
   type t
-  type wm
 
   val description : t -> string
 
   val run_layout
-    :  wm
+    :  'l Wm.t
     -> t Window_set.workspace
     -> Rect.t
     -> (Rect.t * Window_set.window_id) list * t option
 
-  val handle_message : wm -> t -> Message.t -> t option
+  val handle_message : 'l Wm.t -> t -> Message.t -> t option
   val yojson_of_t : t -> Yojson.Safe.t
   val t_of_yojson : Yojson.Safe.t -> t
 end
+
+type t = Layout : (module S with type t = 'a) * 'a -> t
 
 (* let pure_layout f *)
 (* :  Types.Wm.t *)
