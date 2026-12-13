@@ -8,7 +8,7 @@ let keys Config.{ modifier; terminal; workspaces; _ } =
   let open Xkbcommon.Keysym in
   let open Int32 in
   let open Layouts in
-  let digit_keys = [ K_0; K_1; K_2; K_3; K_4; K_5; K_6; K_7; K_8; K_9 ] in
+  let digit_keys = [ K_1; K_2; K_3; K_4; K_5; K_6; K_7; K_8; K_9; K_0 ] in
   [ (modifier, K_Down), windows Window_set.focus_down
   ; (modifier, K_Up), windows Window_set.focus_up
   ; (modifier lor shift, K_Down), windows Window_set.swap_down
@@ -50,7 +50,7 @@ let pointer_bindings =
   ]
 ;;
 
-let workspaces = List.range 0 9 |> List.map Int.to_string
+let workspaces = List.range 1 9 |> List.map Int.to_string
 
 let layout =
   let open Layouts.Tall in
@@ -63,12 +63,9 @@ let layout =
 
 let startup_hook _ = ()
 
-let manage_hook =
-  let open Manage_hook in
-  compose_all Infix.[ app_id =? "org.squidowl.halloy" ==> do_float ]
-;;
+let manage_hook = fun _ _ -> ()
 
-let default : _ Config.t =
+let config : _ Config.t =
   { keys
   ; pointer_bindings
   ; terminal = "alacritty"

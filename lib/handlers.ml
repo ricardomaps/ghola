@@ -147,7 +147,7 @@ let window_handler wm window =
       window.identifier <- identifier;
       Wm.add_window identifier window wm;
       Wm.defer wm (fun () -> wm.config.manage_hook identifier wm);
-      if not @@ Window_set.window_mem identifier wm.window_set
+      if not (Window_set.window_mem identifier wm.window_set)
       then Wm.windows (Window_set.insert_up window.identifier) wm
 
     method on_fullscreen_requested _ ~output:_ = ()
@@ -196,16 +196,12 @@ let window_manager_handler wm =
       Stdlib.print_endline "Error: Another WM is already running";
       Stdlib.exit 1
 
-    method on_window data proxy =
-      let window = Window.create proxy ~handler:(window_handler wm) in
+    method on_window _ proxy =
+      let window = Window.create proxy in
+      Wayland.Proxy.Handler.attach proxy (window_handler wm window);
       Wm.defer wm (fun () ->
-        River_window.use_ssd window.proxy;
-        (match window.parent with
-         | None -> ()
-         | Some parent ->
-           Window_set.find_tag parent.identifier wm.window_set
-           |> Option.iter (fun parent_tag ->
-             Wm.windows (Window_set.shift_window parent_tag window.identifier) wm));
+        print_endline "use ssd";
+        River_window.use_ssd proxy;
         if Window.has_parent window || Window.is_fixed_sized window
         then Wm.windows (Window_set.float window.identifier) wm)
 
