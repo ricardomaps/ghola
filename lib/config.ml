@@ -3,7 +3,7 @@ open Containers
 
 type ('wm, 'layout) t =
   { keys :
-      ('wm, 'layout) t -> ((River_modifier.t * Xkbcommon.Keysym.t) * ('wm -> unit)) list
+      ('wm, 'layout) t -> (River_modifier.t * Xkbcommon.Keysym.t, 'wm -> unit) Hashtbl.t
   ; pointer_bindings :
       ((River_modifier.t * Button.t) * (Window_set.window_id -> 'wm -> unit)) list
   ; terminal : string

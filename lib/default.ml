@@ -9,23 +9,24 @@ let keys Config.{ modifier; terminal; workspaces; _ } =
   let open Int32 in
   let open Layouts in
   let digit_keys = [ K_1; K_2; K_3; K_4; K_5; K_6; K_7; K_8; K_9; K_0 ] in
-  [ (modifier, K_Down), windows Window_set.focus_down
-  ; (modifier, K_Up), windows Window_set.focus_up
-  ; (modifier lor shift, K_Down), windows Window_set.swap_down
-  ; (modifier lor shift, K_Up), windows Window_set.swap_up
-  ; (modifier lor shift, K_c), kill_focused_window
-  ; (modifier, K_m), windows Window_set.focus_master
-  ; (modifier lor shift, K_m), windows Window_set.swap_master
-  ; (modifier, K_Left), send_message Tall.Shrink
-  ; (modifier, K_Right), send_message Tall.Expand
-  ; (modifier, K_comma), send_message (Tall.IncMasterN 1)
-  ; (modifier, K_period), send_message (Tall.IncMasterN (-1))
-  ; (modifier, K_n), send_message Choose.NextLayout
-  ; (modifier, K_t), tile_window
-  ; (modifier, K_f), float_window
-  ; (modifier, K_Return), spawn terminal
-  ; (modifier lor shift, K_q), exit_wm
-  ]
+  Hashtbl.of_list
+  @@ [ (modifier, K_Down), windows Window_set.focus_down
+     ; (modifier, K_Up), windows Window_set.focus_up
+     ; (modifier lor shift, K_Down), windows Window_set.swap_down
+     ; (modifier lor shift, K_Up), windows Window_set.swap_up
+     ; (modifier lor shift, K_c), kill_focused_window
+     ; (modifier, K_m), windows Window_set.focus_master
+     ; (modifier lor shift, K_m), windows Window_set.swap_master
+     ; (modifier, K_Left), send_message Tall.Shrink
+     ; (modifier, K_Right), send_message Tall.Expand
+     ; (modifier, K_comma), send_message (Tall.IncMasterN 1)
+     ; (modifier, K_period), send_message (Tall.IncMasterN (-1))
+     ; (modifier, K_n), send_message Choose.NextLayout
+     ; (modifier, K_t), tile_window
+     ; (modifier, K_f), float_window
+     ; (modifier, K_Return), spawn terminal
+     ; (modifier lor shift, K_q), exit_wm
+     ]
   @ (List.combine_shortest workspaces digit_keys
      |> List.map (fun (workspace, key) ->
        (mod4, key), windows (Window_set.view workspace)))
@@ -62,7 +63,6 @@ let layout =
 ;;
 
 let startup_hook _ = ()
-
 let manage_hook = fun _ _ -> ()
 
 let config : _ Config.t =

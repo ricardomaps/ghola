@@ -34,18 +34,17 @@ let rec apply r d =
 ;;
 
 module Layout (L : Layout.S) = struct
-  type t = rename * L.t
-  [@@deriving yojson]
+  type t = rename * L.t [@@deriving yojson]
 
   let description (r, l) = L.description l |> apply r
 
   let handle_message wm (r, l) msg =
-    L.handle_message wm l msg |> Option.map (fun l -> (r, l))
+    L.handle_message wm l msg |> Option.map (fun l -> r, l)
   ;;
 
-  let run_layout wm Window_set.({ layout = (r, l); _ } as workspace) rect =
+  let run_layout wm Window_set.({ layout = r, l; _ } as workspace) rect =
     let tiles, state = L.run_layout wm { workspace with layout = l } rect in
-    tiles, Option.map (fun l -> (r, l)) state
+    tiles, Option.map (fun l -> r, l) state
   ;;
 end
 

@@ -171,7 +171,7 @@ let pointer_binding_handler (wm : _ Wm.t) action =
   end
 ;;
 
-let get_xkb_binding (wm : _ Wm.t) seat ((modifiers, keysym), action) =
+let get_xkb_binding (wm : _ Wm.t) seat (modifiers, keysym) action =
   let keysym = Int32.of_int @@ Xkbcommon.Keysym.to_int keysym in
   let handler = xkb_binding_handler wm action in
   River_xkb_bindings.get_xkb_binding
@@ -206,7 +206,7 @@ let window_manager_handler wm =
         then Wm.windows (Window_set.float window.identifier) wm)
 
     method on_seat _ proxy =
-      let keys = List.map (get_xkb_binding wm proxy) (wm.config.keys wm.config) in
+      let keys = Hashtbl.map_list (get_xkb_binding wm proxy) (wm.config.keys wm.config) in
       let pointer_bindings =
         List.map (get_pointer_binding wm proxy) wm.config.pointer_bindings
       in
