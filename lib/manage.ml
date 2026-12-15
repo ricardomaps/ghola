@@ -271,6 +271,17 @@ let set_default_output wm =
     River_layer_shell_output.set_default output.layer_shell_proxy
 ;;
 
+let manage_workspaces wm =  
+  wm.window_set.visible
+  |> List.map (fun (s: _ Window_set.screen) -> s.workspace.tag)
+  |> List.filter_map (fun tag -> StringMap.get tag wm.workspaces)
+  |> List.iter River_workspace.(set_state ~state:State.active);
+  wm.window_set.hidden
+  |> List.map (fun (w: _ Window_set.workspace) -> w.tag)
+  |> List.filter_map (fun tag -> StringMap.get tag wm.workspaces)
+  |> List.iter River_workspace.(set_state ~state:State.default)
+
+
 let manage_start wm =
   run_queue wm;
   apply_resizes wm;
@@ -279,7 +290,8 @@ let manage_start wm =
   List.iter (place wm ~focused) placed;
   hide_others wm placed;
   focus wm;
-  set_default_output wm
+  set_default_output wm;
+  manage_workspaces wm
 ;;
 
 let render_start wm =

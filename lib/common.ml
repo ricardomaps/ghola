@@ -5,6 +5,12 @@ module River_window_manager =
 
 module River_window = River.River_window_management_v1_client.River_window_v1
 module River_xkb_bindings = River.River_xkb_bindings_v1_client.River_xkb_bindings_v1
+
+module River_workspace_manager =
+  River.River_workspace_v1_client.River_workspace_manager_v1
+
+module River_workspace_group = River.River_workspace_v1_client.River_workspace_group_v1
+module River_workspace = River.River_workspace_v1_client.River_workspace_v1
 module River_xkb_binding = River.River_xkb_bindings_v1_client.River_xkb_binding_v1
 module River_seat = River.River_window_management_v1_client.River_seat_v1
 module River_output = River.River_window_management_v1_client.River_output_v1

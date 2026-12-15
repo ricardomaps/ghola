@@ -43,3 +43,16 @@
    --open
    River_window_management_v1_proto
    protocols/river-layer-shell-v1.xml)))
+
+(rule
+ (targets
+  river_workspace_v1_proto.ml
+  river_workspace_v1_server.ml
+  river_workspace_v1_client.ml)
+ (deps protocols/river-workspace-v1.xml)
+ (action
+  (run
+   wayland-scanner-ocaml
+   --open
+   River_window_management_v1_proto
+   protocols/river-workspace-v1.xml)))

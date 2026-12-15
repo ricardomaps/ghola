@@ -27,10 +27,7 @@ let arrange aspect (r : Rect.t) windows =
     let xbase, xext = List.take_drop (ncols - extrs) xcoords in
     let combine ys xs =
       let open Int32 in
-      List.flat_map
-        (fun (x, w) ->
-           List.map (fun (y, h) -> Rect.{ x = r.x + x; y = r.y + y; w; h }) ys)
-        xs
+      List.product (fun (x, w) (y, h) -> Rect.{ x = r.x + x; y = r.y + y; w; h }) xs ys
     in
     let rects = combine ycoords xbase @ combine ycoords' xext in
     List.combine_shortest rects windows)

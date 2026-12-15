@@ -35,11 +35,7 @@ let output_handler (wm : _ Wm.t) output =
       Output.destroy output;
       wm.window_set <- Window_set.remove_screen output.name wm.window_set
 
-    method on_wl_output _ ~name =
-      output.name <- name;
-      Wm.add_output name output wm;
-      if not @@ Window_set.output_mem name wm.window_set
-      then Wm.windows (Window_set.add_screen name) wm
+    method on_wl_output _ ~name = output.name <- name;
 
     method on_position data ~x ~y =
       output.geometry <- { output.geometry with x; y };
@@ -142,13 +138,7 @@ let window_handler wm window =
 
     method on_minimize_requested _ = ()
     method on_maximize_requested _ = ()
-
-    method on_identifier data ~identifier =
-      window.identifier <- identifier;
-      Wm.add_window identifier window wm;
-      Wm.defer wm (fun () -> wm.config.manage_hook identifier wm);
-      if not (Window_set.window_mem identifier wm.window_set)
-      then Wm.windows (Window_set.insert_up window.identifier) wm
+    method on_identifier data ~identifier = window.identifier <- identifier;
 
     method on_fullscreen_requested _ ~output:_ = ()
     method on_exit_fullscreen_requested _ = ()
@@ -188,6 +178,23 @@ let get_pointer_binding wm seat_proxy ((modifiers, button), action) =
   River_seat.get_pointer_binding seat_proxy handler ~modifiers ~button
 ;;
 
+let workspace_group_handler () =
+  object
+    inherit [_] River_workspace_group.v1
+    method on_create_workspace_requested _ ~name:_ = ()
+  end
+;;
+
+let workspace_handler wm workspace =
+  object
+    inherit [_] River_workspace.v1
+    method on_remove_requested _ = ()
+    method on_deactivate_requested _ = ()
+    method on_assign_requested _ ~group:_ = ()
+    method on_activate_requested _ = Wm.windows (Window_set.view workspace) wm
+  end
+;;
+
 let window_manager_handler wm =
   object
     inherit [_] River_window_manager.v4
@@ -197,15 +204,17 @@ let window_manager_handler wm =
       Stdlib.exit 1
 
     method on_window _ proxy =
+      let (lazy wm) = wm in
       let window = Window.create proxy in
       Wayland.Proxy.Handler.attach proxy (window_handler wm window);
       Wm.defer wm (fun () ->
-        print_endline "use ssd";
+        Wm.add_window window wm;
         River_window.use_ssd proxy;
         if Window.has_parent window || Window.is_fixed_sized window
         then Wm.windows (Window_set.float window.identifier) wm)
 
     method on_seat _ proxy =
+      let (lazy wm) = wm in
       let keys = Hashtbl.map_list (get_xkb_binding wm proxy) (wm.config.keys wm.config) in
       let pointer_bindings =
         List.map (get_pointer_binding wm proxy) wm.config.pointer_bindings
@@ -217,13 +226,11 @@ let window_manager_handler wm =
           ~seat:proxy
       in
       let seat = Seat.create proxy ~keys ~pointer_bindings ~shell_proxy in
-      Wm.add_seat seat wm;
-      Wm.defer wm (fun () ->
-        List.iter River_xkb_binding.enable seat.bindings;
-        List.iter River_pointer_binding.enable seat.pointer_bindings);
-      Wayland.Proxy.Handler.attach proxy (seat_handler wm seat)
+      Wayland.Proxy.Handler.attach proxy (seat_handler wm seat);
+      Wm.defer wm (fun () -> Wm.add_seat seat wm)
 
     method on_output _ proxy =
+      let (lazy wm) = wm in
       let layer_shell_proxy =
         River_layer_shell.get_output
           wm.layer_shell_proxy
@@ -231,17 +238,21 @@ let window_manager_handler wm =
           (shell_output_handler wm proxy)
       in
       let output = Output.create proxy layer_shell_proxy in
-      Wayland.Proxy.Handler.attach proxy (output_handler wm output)
+      Wayland.Proxy.Handler.attach proxy (output_handler wm output);
+      Wm.defer wm (fun () -> Wm.add_output output wm)
 
     method on_render_start proxy =
+      let (lazy wm) = wm in
       Manage.render_start wm;
       River_window_manager.render_finish proxy
 
     method on_manage_start proxy =
+      let (lazy wm) = wm in
       Manage.manage_start wm;
       River_window_manager.manage_finish proxy
 
     method on_finished _ =
+      let (lazy wm) = wm in
       let open Directories in
       if wm.restart then Unix.execv bin_file_name [| bin_file_name |] else Stdlib.exit 0
 
