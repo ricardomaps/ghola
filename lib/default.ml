@@ -23,7 +23,8 @@ let keys Config.{ modifier; terminal; workspaces; _ } =
      ; (modifier, K_period), send_message (Tall.IncMasterN (-1))
      ; (modifier, K_n), send_message Choose.NextLayout
      ; (modifier, K_t), tile_window
-     ; (modifier, K_f), float_window
+     ; (modifier lor shift, K_f), float_window
+     ; (modifier, K_f), fullscreen_window
      ; (modifier, K_Return), spawn terminal
      ; (modifier lor shift, K_q), exit_wm
      ]

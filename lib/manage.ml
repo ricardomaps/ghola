@@ -222,8 +222,34 @@ let border_color wm ~focused window_id =
   if is_focused then wm.config.focused_border_color else wm.config.normal_border_color
 ;;
 
+let output_of_window wm window_id =
+  List.find_map
+    (fun (screen : _ Window_set.screen) ->
+       let windows = Option.map_or ~default:[] Zipper.to_list screen.workspace.stack in
+       if List.mem ~eq:String.equal window_id windows then Some screen.output else None)
+    wm.window_set.visible
+;;
+
+let update_fullscreen wm (window : Window.t) window_id =
+  let wanted = Window_set.is_fullscreen wm.window_set window_id in
+  if wanted && not window.fullscreened
+  then
+    output_of_window wm window_id
+    |> Option.iter (fun output_name ->
+      let output = get_output output_name wm in
+      River_window.fullscreen window.proxy ~output:output.proxy;
+      River_window.inform_fullscreen window.proxy;
+      window.fullscreened <- true)
+  else if window.fullscreened && not wanted
+  then (
+    River_window.exit_fullscreen window.proxy;
+    River_window.inform_not_fullscreen window.proxy;
+    window.fullscreened <- false)
+;;
+
 let place wm ~focused ((rect : Rect.t), window_id) =
   let window = get_window window_id wm in
+  update_fullscreen wm window window_id;
   let bw = wm.config.border_width in
   let inner = Rect.shrink (Int32.of_int bw) rect in
   let edges = if is_tiled wm window_id then Edges.all else Edges.none in
@@ -231,7 +257,11 @@ let place wm ~focused ((rect : Rect.t), window_id) =
   River_node.set_position window.node ~x:inner.x ~y:inner.y;
   River_window.show window.proxy;
   River_window.set_tiled window.proxy ~edges;
-  if is_tiled wm window_id then River_node.place_bottom window.node;
+  if is_tiled wm window_id then River_node.place_bottom window.node
+  else if is_floating wm window_id && Window.has_parent window then (
+    let parent = Option.get_exn_or "" window.parent in 
+    River_node.place_above window.node ~other:parent.node
+  );
   let Color.{ r; g; b; a } = border_color wm ~focused window_id in
   River_window.set_borders
     window.proxy

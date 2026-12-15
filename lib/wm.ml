@@ -129,6 +129,14 @@ let float_window wm =
   Window_set.focused_window wm.window_set |> Option.iter (fun w -> float w wm)
 ;;
 
+let fullscreen_window wm =
+  Window_set.focused_window wm.window_set
+  |> Option.iter (fun w -> windows (fun ws ->
+    if Window_set.is_fullscreen ws w then
+      Window_set.unfullscreen w ws
+    else
+      Window_set.fullscreen w ws) wm)
+
 let seat wm = List.hd wm.seats
 
 let exit_wm wm =

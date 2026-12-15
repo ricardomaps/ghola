@@ -20,6 +20,20 @@ module WindowMap = struct
   ;;
 end
 
+module WindowSet = struct
+  open Ppx_yojson_conv_lib.Yojson_conv.Primitives
+  module S = Set.Make (String)
+  include S
+
+  let yojson_of_t s =
+    `List (S.elements s |> List.map yojson_of_string)
+
+  let t_of_yojson = function
+    | `List vs -> List.map string_of_yojson vs |> S.of_list
+    | _ -> failwith "WindowSet.t_of_yojson: expected an object"
+  ;;
+end
+
 type 'layout workspace =
   { tag : string
   ; layout : 'layout
@@ -37,6 +51,7 @@ type 'layout t =
   { visible : 'layout screen list
   ; hidden : 'layout workspace list
   ; floating : Floating_rect.t WindowMap.t
+  ; fullscreen : WindowSet.t
   }
 [@@deriving yojson]
 
@@ -45,7 +60,7 @@ let create layout tags =
   then invalid_arg "Window_set.create called with empty tag list"
   else (
     let workspaces = List.map (fun tag -> { tag; layout; stack = None }) tags in
-    { visible = []; hidden = workspaces; floating = WindowMap.empty })
+    { visible = []; hidden = workspaces; floating = WindowMap.empty; fullscreen = WindowSet.empty })
 ;;
 
 (* TODO: think about what to do when there are more screens than workspaces *)
@@ -237,12 +252,25 @@ let remove_window window window_set =
   { visible = List.map delete_from_screen window_set.visible
   ; hidden = List.map delete_from_workspace window_set.hidden
   ; floating = WindowMap.remove window window_set.floating
+  ; fullscreen = WindowSet.remove window window_set.fullscreen
   }
 ;;
 
 let float window ?(rel = Floating_rect.default) window_set =
   { window_set with floating = WindowMap.add window rel window_set.floating }
 ;;
+
+let fullscreen window window_set =
+  { window_set with fullscreen = WindowSet.add window window_set.fullscreen }
+;;
+
+let unfullscreen window window_set =
+  { window_set with fullscreen = WindowSet.remove window window_set.fullscreen }
+;;
+
+let is_floating window_set window = WindowMap.mem window window_set.floating
+
+let is_fullscreen window_set window = WindowSet.mem window window_set.fullscreen
 
 let tile window window_set =
   { window_set with floating = WindowMap.remove window window_set.floating }

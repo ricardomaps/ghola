@@ -13,6 +13,7 @@ type t =
   ; mutable max_width : int32
   ; mutable min_height : int32
   ; mutable max_height : int32
+  ; mutable fullscreened : bool
   }
 
 let create proxy =
@@ -27,6 +28,7 @@ let create proxy =
   ; max_width = 0l
   ; min_height = 0l
   ; max_height = 0l
+  ; fullscreened = false
   }
 ;;
 
