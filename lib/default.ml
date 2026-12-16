@@ -58,9 +58,9 @@ let layout =
   let open Layouts.Tall in
   let open Layouts.Choose in
   let open Layouts.Mirror in
-  let open Layouts.Full in
+  let open Layouts.Monocle in
   let tiled_layout = tall ~nmaster:1 ~ratio:0.5 ~ratio_increment:0.03 in
-  tiled_layout ||| mirror tiled_layout ||| full
+  tiled_layout ||| mirror tiled_layout ||| monocle
 ;;
 
 let startup_hook _ = ()

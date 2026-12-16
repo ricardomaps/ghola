@@ -1,9 +1,9 @@
 open Layout
 
 module Layout = struct
-  type t = Full [@@deriving yojson]
+  type t = Monocle [@@deriving yojson]
 
-  let description _ = "Full"
+  let description _ = "Monocle"
   let handle_message _ _ _ = None
 
   let run_layout _ (workspace : _ Window_set.workspace) rect =
@@ -13,4 +13,4 @@ module Layout = struct
   ;;
 end
 
-let full = Layout ((module Layout), Full)
+let monocle = Layout ((module Layout), Monocle)
