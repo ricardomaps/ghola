@@ -58,7 +58,7 @@ module Make (L : Layout.S) = struct
     | None -> t'
   ;;
 
-  let run_layout wm Window_set.({ layout = t; _ } as workspace) rect =
+  let run_layout wm WindowSet.({ layout = t; _ } as workspace) rect =
     let rect = if t.screen_enabled then shrink t.screen_border rect else rect in
     let tiles, state = L.run_layout wm { workspace with layout = t.inner } rect in
     let state = Option.map (fun inner -> { t with inner }) state in
@@ -69,7 +69,7 @@ module Make (L : Layout.S) = struct
     in
     let tiles =
       if t.window_enabled && not (t.smart && single)
-      then List.map (Pair.map_fst (shrink t.window_border)) tiles
+      then List.map (Pair.map_snd (shrink t.window_border)) tiles
       else tiles
     in
     tiles, state

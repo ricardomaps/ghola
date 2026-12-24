@@ -18,4 +18,13 @@ let of_rects ~(inner : Rect.t) ~(outer : Rect.t) =
   }
 ;;
 
-let default = { cx = 0.5; cy = 0.5; rw = 0.67; rh = 0.67 }
+let to_rect (r : Rect.t) rel : Rect.t =
+  let open Int32 in
+  let f = Int32.to_float in
+  let px v = Int32.of_float (Float.round v) in
+  let w = px (rel.rw *. f r.w)
+  and h = px (rel.rh *. f r.h) in
+  let cx = r.x + px (rel.cx *. f r.w) in
+  let cy = r.y + px (rel.cy *. f r.h) in
+  Rect.{ x = cx - (w / 2l); y = cy - (h / 2l); w; h }
+;;

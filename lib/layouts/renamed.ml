@@ -42,7 +42,7 @@ module Layout (L : Layout.S) = struct
     L.handle_message wm l msg |> Option.map (fun l -> r, l)
   ;;
 
-  let run_layout wm Window_set.({ layout = r, l; _ } as workspace) rect =
+  let run_layout wm WindowSet.({ layout = r, l; _ } as workspace) rect =
     let tiles, state = L.run_layout wm { workspace with layout = l } rect in
     tiles, Option.map (fun l -> r, l) state
   ;;

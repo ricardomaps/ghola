@@ -22,7 +22,7 @@ module Make (A : Layout.S) (B : Layout.S) = struct
 
   (* using mutable fields would make it so returning Some here is not needed *)
   (* should that be done? *)
-  let run_layout wm Window_set.({ layout = t; _ } as workspace) rect =
+  let run_layout wm WindowSet.({ layout = t; _ } as workspace) rect =
     if List.mem ~eq:String.equal workspace.tag t.ids
     then (
       let tiles, state = A.run_layout wm { workspace with layout = t.a } rect in

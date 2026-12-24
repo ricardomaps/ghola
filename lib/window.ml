@@ -1,24 +1,29 @@
-open Common
+open Proto
 open Containers
+module Id = Id.Make ()
 
 type t =
   { proxy : [ `V4 ] River_window.t
   ; node : [ `V4 ] River_node.t
+  ; id : Id.t
+  ; mutable unmanaged : bool
   ; mutable dimensions : Rect.t
   ; mutable title : string option
   ; mutable app_id : string option
   ; mutable identifier : string
-  ; mutable parent : t option
+  ; mutable parent : Id.t option
   ; mutable min_width : int32
   ; mutable max_width : int32
   ; mutable min_height : int32
   ; mutable max_height : int32
-  ; mutable fullscreened : bool
+  ; mutable unreliable_pid : int32 option
   }
 
 let create proxy =
   { proxy
   ; node = River_window.get_node proxy (new River_node.v4)
+  ; id = Id.create ()
+  ; unmanaged = true
   ; dimensions = Rect.empty
   ; title = None
   ; app_id = None
@@ -28,7 +33,7 @@ let create proxy =
   ; max_width = 0l
   ; min_height = 0l
   ; max_height = 0l
-  ; fullscreened = false
+  ; unreliable_pid = None
   }
 ;;
 
@@ -37,7 +42,7 @@ let destroy window =
   Wayland.Proxy.delete window.proxy
 ;;
 
-let equal : t -> t -> bool = Equal.physical
+let equal w1 w2 = Id.equal w1.id w2.id
 
 let is_fixed_sized window =
   let open Int32 in
@@ -49,27 +54,6 @@ let is_fixed_sized window =
 
 let has_parent window = Option.is_some window.parent
 
-let clamp_dim ~lo ~hi v =
-  let open Int32 in
-  let v = if lo > 0l then max v lo else v in
-  if hi > 0l then min v hi else v
-;;
-
-let clamp_size window ~w ~h =
-  ( clamp_dim ~lo:window.min_width ~hi:window.max_width w
-  , clamp_dim ~lo:window.min_height ~hi:window.max_height h )
-;;
-
-let place_floating window (rel : Floating_rect.t) ~(outer : Rect.t) ~border =
-  let open Int32 in
-  let f = Int32.to_float in
-  let px v = Int32.of_float (Float.round v) in
-  let iw, ih =
-    clamp_size window ~w:(px (rel.rw *. f outer.w)) ~h:(px (rel.rh *. f outer.h))
-  in
-  let w = iw + (2l * border)
-  and h = ih + (2l * border) in
-  let cx = outer.x + px (rel.cx *. f outer.w) in
-  let cy = outer.y + px (rel.cy *. f outer.h) in
-  Rect.{ x = cx - (w / 2l); y = cy - (h / 2l); w; h }
-;;
+(* let set_borders ?(edges = Edges.all) ~width window Color.{ r; g; b; a } = *)
+(* River_window.set_borders window.proxy ~edges ~width ~r ~g ~b ~a *)
+(* ;; *)

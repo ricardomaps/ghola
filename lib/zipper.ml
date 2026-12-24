@@ -1,3 +1,4 @@
+open Containers
 open Ppx_yojson_conv_lib.Yojson_conv.Primitives
 
 type 'a t =
@@ -15,14 +16,20 @@ let from_list = function
   | x :: xs -> Some { focus = x; up = []; down = xs }
 ;;
 
-let filter f stack =
-  match List.filter f (stack.focus :: stack.down) with
-  | focus :: down -> Some { focus; down; up = List.filter f stack.up }
+let map f stack =
+  { up = List.map f stack.up; down = List.map f stack.down; focus = f stack.focus }
+;;
+
+let filter_map f stack =
+  match List.filter_map f (stack.focus :: stack.down) with
+  | focus :: down -> Some { focus; down; up = List.filter_map f stack.up }
   | [] ->
-    (match List.filter f stack.up with
+    (match List.filter_map f stack.up with
      | focus :: up -> Some { focus; up; down = [] }
      | [] -> None)
 ;;
+
+let filter f = filter_map (Option.if_ f)
 
 let pop stack =
   match stack.up, stack.down with

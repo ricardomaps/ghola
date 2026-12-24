@@ -3,7 +3,7 @@ open Layout
 
 type Message.t += IncMasterN of int | Expand | Shrink
 
-module Layout = struct
+module L = struct
   type t =
     { nmaster : int
     ; ratio_increment : float
@@ -25,14 +25,14 @@ module Layout = struct
       masters @ pupils)
   ;;
 
-  let run_layout _ (workspace : _ Window_set.workspace) rect =
+  let run_layout _ (workspace : _ WindowSet.workspace) rect =
     match workspace.stack with
     | None -> [], None
     | Some stack ->
       let { ratio; nmaster; _ } = workspace.layout in
       let windows = Zipper.to_list stack in
       let rects = tile (List.length windows) nmaster ratio rect in
-      List.combine rects windows, None
+      List.combine windows rects, None
   ;;
 
   let handle_message _ l = function
@@ -44,6 +44,6 @@ module Layout = struct
 end
 
 let tall ~nmaster ~ratio_increment ~ratio =
-  let l : Layout.t = { nmaster; ratio; ratio_increment } in
-  Layout ((module Layout), l)
+  let l : L.t = { nmaster; ratio; ratio_increment } in
+  Layout ((module L), l)
 ;;

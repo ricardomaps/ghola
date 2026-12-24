@@ -22,7 +22,7 @@ module Make (L : Layout.S) (R : Layout.S) = struct
     | CR -> R.description t.right
   ;;
 
-  let run_layout wm (workspace : _ Window_set.workspace) rect =
+  let run_layout wm (workspace : _ WindowSet.workspace) rect =
     let ({ current; left; right } as layout) = workspace.layout in
     match current with
     | CL ->

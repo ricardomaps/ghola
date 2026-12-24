@@ -5,9 +5,9 @@ module type S = sig
 
   val run_layout
     :  'l Wm.t
-    -> t Window_set.workspace
+    -> t WindowSet.workspace
     -> Rect.t
-    -> (Rect.t * Window_set.window_id) list * t option
+    -> (Window.Id.t * Rect.t) list * t option
 
   val handle_message : 'l Wm.t -> t -> Message.t -> t option
   val yojson_of_t : t -> Yojson.Safe.t

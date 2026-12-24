@@ -1,4 +1,4 @@
-open Common
+open Proto
 open Containers
 
 type 'a user_data =
@@ -19,7 +19,7 @@ let xkb_binding_handler wm action =
   object
     inherit [_] River_xkb_binding.v2
     method bind_version = `V2
-    method on_pressed _ = action wm
+    method on_pressed _ = Wm.schedule_manage wm (fun () -> action wm)
     method on_stop_repeat id = ()
     method on_released id = ()
   end
@@ -33,9 +33,9 @@ let output_handler (wm : _ Wm.t) output =
 
     method on_removed _ =
       Output.destroy output;
-      wm.window_set <- Window_set.remove_screen output.name wm.window_set
+      Wm.remove_output output.id wm
 
-    method on_wl_output _ ~name = output.name <- name;
+    method on_wl_output _ ~name = output.wl_output <- name
 
     method on_position data ~x ~y =
       output.geometry <- { output.geometry with x; y };
@@ -64,27 +64,27 @@ let seat_handler (wm : _ Wm.t) seat =
 
     method on_window_interaction proxy ~window =
       let (Window window) = user_data window in
-      Wm.windows (Window_set.focus_window window.identifier) wm
+      Wm.windows (WindowSet.focus_window window.id) wm
 
     method on_removed _ =
       Seat.destroy seat;
-      wm.seats <- List.remove_one ~eq:Seat.equal seat wm.seats
+      Wm.remove_seat seat wm
 
     method on_pointer_leave proxy = wm.hovered_window <- None
 
     method on_pointer_enter proxy ~window =
       let (Window window) = user_data window in
-      wm.hovered_window <- Some window.identifier;
+      wm.hovered_window <- Some window.id;
       if wm.config.focus_follows_mouse
-      then Wm.windows (Window_set.focus_window window.identifier) wm
+      then Wm.windows (WindowSet.focus_window window.id) wm
 
-    method on_op_release _ = Manage.cancel_operation seat wm
+    method on_op_release _ = Wm.cancel_operation seat wm
 
     method on_op_delta proxy ~dx ~dy =
       Option.iter (Operation.set_delta ~dx ~dy) seat.operation
 
-    method on_wl_seat _ ~name:_ = ()
-    method on_pointer_position _ ~x:_ ~y:_ = ()
+    method on_wl_seat _ ~name = seat.wl_seat <- name
+    method on_pointer_position _ ~x ~y = wm.pointer_position <- x, y
     method on_shell_surface_interaction _ ~shell_surface:_ = ()
   end
 ;;
@@ -103,25 +103,35 @@ let window_handler wm window =
     inherit [_] River_window.v4
     method bind_version = `V4
     method user_data = User_data (Window window)
-    method on_pointer_resize_requested _ ~seat ~edges = ()
-    method on_pointer_move_requested _ ~seat:_ = Wm.float window.identifier wm
 
-    method on_dimensions data ~width ~height =
-      window.dimensions <- { window.dimensions with w = width; h = height }
+    method on_pointer_resize_requested _ ~seat:_ ~edges =
+      Wm.schedule_manage wm (fun () -> Actions.resize_window ~edges window.id wm)
+
+    method on_pointer_move_requested _ ~seat:_ =
+      Wm.schedule_manage wm (fun () -> Actions.move_window window.id wm)
+
+    method on_dimensions _ ~width ~height =
+      window.dimensions <- { window.dimensions with w = width; h = height };
+      let float_rect =
+        let open Option in
+        let* fr = Window.Id.Map.find_opt window.id wm.window_set.floating in
+        let* screen = Wm.float_location window wm in
+        let output = Wm.get_output screen.output wm in
+        let rw = Int32.(to_float width /. to_float output.geometry.w) in
+        let rh = Int32.(to_float height /. to_float output.geometry.h) in
+        return { fr with rw; rh }
+      in
+      match float_rect with
+      | None -> ()
+      | Some fr -> Wm.windows (WindowSet.float window.id fr) wm
 
     method on_closed _ =
       Window.destroy window;
-      Wm.windows (Window_set.remove_window window.identifier) wm;
-      List.iter
-        (fun (seat : Seat.t) ->
-           let w_opt = Option.map Operation.window seat.operation in
-           if Option.equal String.equal w_opt (Some window.identifier)
-           then Manage.cancel_operation seat wm)
-        wm.seats;
-      if Option.equal String.equal wm.hovered_window (Some window.identifier)
-      then wm.hovered_window <- None
+      Wm.remove_window window.id wm
 
-    method on_unreliable_pid _ ~unreliable_pid:_ = ()
+    method on_unreliable_pid _ ~unreliable_pid =
+      window.unreliable_pid <- Some unreliable_pid
+
     method on_unmaximize_requested _ = ()
     method on_title data ~title = window.title <- title
     method on_show_window_menu_requested _ ~x ~y = ()
@@ -134,14 +144,21 @@ let window_handler wm window =
       | None -> ()
       | Some parent_proxy ->
         let (Window parent) = user_data parent_proxy in
-        window.parent <- Some parent
+        window.parent <- Some parent.id
 
     method on_minimize_requested _ = ()
     method on_maximize_requested _ = ()
-    method on_identifier data ~identifier = window.identifier <- identifier;
+    method on_identifier data ~identifier = window.identifier <- identifier
 
-    method on_fullscreen_requested _ ~output:_ = ()
-    method on_exit_fullscreen_requested _ = ()
+    method on_fullscreen_requested _ ~output =
+      Option.map user_data output
+      |> Option.flat_map (fun (Output o) -> WindowSet.lookup_workspace o.id wm.window_set)
+      |> Option.iter (fun tag -> Wm.windows (WindowSet.shift_window tag window.id) wm);
+      Wm.windows (WindowSet.fullscreen window.id) wm
+
+    method on_exit_fullscreen_requested _ =
+      print_endline "exit fullscreen";
+      Wm.windows (WindowSet.unfullscreen window.id) wm
 
     method on_dimensions_hint _ ~min_width ~min_height ~max_width ~max_height =
       window.min_width <- min_width;
@@ -157,7 +174,9 @@ let pointer_binding_handler (wm : _ Wm.t) action =
     method on_released data = ()
 
     method on_pressed data =
-      Option.iter (fun window -> action window wm) wm.hovered_window
+      match wm.hovered_window with
+      | None -> ()
+      | Some window -> Wm.schedule_manage wm (fun () -> action window wm)
   end
 ;;
 
@@ -191,7 +210,7 @@ let workspace_handler wm workspace =
     method on_remove_requested _ = ()
     method on_deactivate_requested _ = ()
     method on_assign_requested _ ~group:_ = ()
-    method on_activate_requested _ = Wm.windows (Window_set.view workspace) wm
+    method on_activate_requested _ = Wm.windows (WindowSet.view workspace) wm
   end
 ;;
 
@@ -204,18 +223,16 @@ let window_manager_handler wm =
       Stdlib.exit 1
 
     method on_window _ proxy =
-      let (lazy wm) = wm in
       let window = Window.create proxy in
       Wayland.Proxy.Handler.attach proxy (window_handler wm window);
-      Wm.defer wm (fun () ->
-        Wm.add_window window wm;
-        River_window.use_ssd proxy;
-        if Window.has_parent window || Window.is_fixed_sized window
-        then Wm.windows (Window_set.float window.identifier) wm)
+      Wm.add_window window wm
 
     method on_seat _ proxy =
-      let (lazy wm) = wm in
-      let keys = Hashtbl.map_list (get_xkb_binding wm proxy) (wm.config.keys wm.config) in
+      let keys =
+        wm.config.keys wm.config
+        |> Hashtbl.of_list
+        |> Hashtbl.map_list (get_xkb_binding wm proxy)
+      in
       let pointer_bindings =
         List.map (get_pointer_binding wm proxy) wm.config.pointer_bindings
       in
@@ -227,10 +244,9 @@ let window_manager_handler wm =
       in
       let seat = Seat.create proxy ~keys ~pointer_bindings ~shell_proxy in
       Wayland.Proxy.Handler.attach proxy (seat_handler wm seat);
-      Wm.defer wm (fun () -> Wm.add_seat seat wm)
+      Wm.add_seat seat wm
 
     method on_output _ proxy =
-      let (lazy wm) = wm in
       let layer_shell_proxy =
         River_layer_shell.get_output
           wm.layer_shell_proxy
@@ -239,24 +255,21 @@ let window_manager_handler wm =
       in
       let output = Output.create proxy layer_shell_proxy in
       Wayland.Proxy.Handler.attach proxy (output_handler wm output);
-      Wm.defer wm (fun () -> Wm.add_output output wm)
+      Wm.add_output output wm
 
     method on_render_start proxy =
-      let (lazy wm) = wm in
       Manage.render_start wm;
       River_window_manager.render_finish proxy
 
     method on_manage_start proxy =
-      let (lazy wm) = wm in
       Manage.manage_start wm;
       River_window_manager.manage_finish proxy
 
     method on_finished _ =
-      let (lazy wm) = wm in
       let open Directories in
       if wm.restart then Unix.execv bin_file_name [| bin_file_name |] else Stdlib.exit 0
 
-    method on_session_unlocked _ = ()
-    method on_session_locked _ = ()
+    method on_session_unlocked _ = wm.session_locked <- false
+    method on_session_locked _ = wm.session_locked <- true
   end
 ;;

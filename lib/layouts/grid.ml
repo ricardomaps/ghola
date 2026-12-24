@@ -30,7 +30,7 @@ let arrange aspect (r : Rect.t) windows =
       List.product (fun (x, w) (y, h) -> Rect.{ x = r.x + x; y = r.y + y; w; h }) xs ys
     in
     let rects = combine ycoords xbase @ combine ycoords' xext in
-    List.combine_shortest rects windows)
+    List.combine_shortest windows rects)
 ;;
 
 module Grid_layout = struct
@@ -39,9 +39,9 @@ module Grid_layout = struct
   type t = float [@@deriving yojson]
 
   let description f = "Grid " ^ Float.to_string f
-  let handle_message _wm _t _msg = None
+  let handle_message _ _ _ = None
 
-  let run_layout _wm (ws : _ Window_set.workspace) rect =
+  let run_layout _wm (ws : _ WindowSet.workspace) rect =
     match ws.stack with
     | None -> [], None
     | Some s -> arrange ws.layout rect (Zipper.to_list s), None

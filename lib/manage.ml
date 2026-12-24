@@ -1,196 +1,83 @@
-open! Containers
-open! Common
+open! ContainersLabels
+open! Proto
 open Wm
-open Layout
 open Int32
 
-let spawn cmd wm =
-  Eio.Process.run
-    wm.env#process_mgr
-    [ "sh"; "-c"; {|setsid -f sh -c "$1" </dev/null >/dev/null 2>&1|}; "spawn"; cmd ]
-;;
-
-let kill_focused_window wm =
-  match Window_set.focused_window wm.window_set with
-  | None -> ()
-  | Some window_id ->
-    let window = get_window window_id wm in
-    defer wm (fun () -> River_window.close window.proxy)
-;;
-
-let cancel_operation (seat : Seat.t) wm =
-  (match seat.operation with
-   | None -> ()
-   | Some (Resize { window; _ }) ->
-     let window = Option.get_exn_or "No such window" (StringMap.get window wm.windows) in
-     defer wm (fun () ->
-       River_seat.op_end seat.proxy;
-       River_window.inform_resize_end window.proxy)
-   | Some (Move _) -> defer wm (fun () -> River_seat.op_end seat.proxy));
-  seat.operation <- None
-;;
-
-let send_message message wm =
-  windows
-    (Window_set.map_current_workspace (fun current ->
-       let (Layout ((module L), layout)) = current.layout in
-       match L.handle_message wm layout message with
-       | None -> current
-       | Some layout -> { current with layout = Layout ((module L), layout) }))
-    wm
-;;
-
-let broadcast_message message wm =
-  windows
-    (Window_set.map_workspaces (fun workspace ->
-       let (Layout ((module L), layout)) = workspace.layout in
-       match L.handle_message wm layout message with
-       | None -> workspace
-       | Some layout -> { workspace with layout = Layout ((module L), layout) }))
-    wm
-;;
-
-let set_layout layout wm =
-  wm.window_set
-  <- Window_set.map_current_workspace
-       (fun current ->
-          let (Layout ((module L), l)) = current.layout in
-          ignore @@ L.handle_message wm l Message.ReleaseResources;
-          { current with layout })
-       wm.window_set
-;;
-
-let write_state wm =
-  let yojson_of_layout (Layout ((module L), l)) = L.yojson_of_t l in
-  Window_set.yojson_of_t yojson_of_layout wm.window_set
-  |> Yojson.Safe.to_file Directories.state_file_name
-;;
-
-let read_state layout =
-  let layout_of_yojson json =
-    let (Layout ((module L), _)) = layout in
-    try Layout ((module L), L.t_of_yojson json) with
-    | _ -> layout
+let set_borders wm window ~focused =
+  let Color.{ r; g; b; a } =
+    if focused then wm.config.focused_border_color else wm.config.normal_border_color
   in
-  let state =
-    Yojson.Safe.from_file Directories.state_file_name
-    |> Window_set.t_of_yojson layout_of_yojson
-  in
-  Unix.unlink Directories.state_file_name;
-  state
+  let width = Int32.of_int wm.config.border_width in
+  River_window.set_borders window ~r ~g ~b ~a ~edges:Edges.all ~width
 ;;
 
-let restart wm =
-  let success = Compile.recompile ~force:true wm.env#process_mgr ~fs:wm.env#fs in
-  if success
-  then (
-    try
-      let (lazy wm_proxy) = wm.window_manager_proxy in
-      write_state wm;
-      wm.restart <- true;
-      River_window_manager.stop wm_proxy
-    with
-    | _ -> prerr_endline "Could not write state file, aborting restart")
-  else prerr_endline "Could not compile configuration, aborting restart"
-;;
-
-let remove_dropped wm =
-  let removed_windows =
-    Window_set.all_windows wm.window_set
-    |> List.filter (fun id -> not @@ StringMap.mem id wm.windows)
-  in
-  let removed_outputs =
-    wm.window_set.visible
-    |> List.map (fun (screen : _ Window_set.screen) -> screen.output)
-    |> List.filter (fun name -> not @@ Int32Map.mem name wm.outputs)
-  in
-  let ws =
-    wm.window_set
-    |> List.fold_right Window_set.remove_window removed_windows
-    |> List.fold_right Window_set.remove_screen removed_outputs
-  in
-  wm.window_set <- ws
-;;
-
-let resize_window window_id wm =
-  let window = get_window window_id wm in
-  let operation =
-    Operation.Resize
-      { window = window_id
-      ; edges = Edges.(union bottom right)
-      ; dx = 0l
-      ; dy = 0l
-      ; start_rect = window.dimensions
-      }
-  in
-  let seat = seat wm in
-  seat.operation <- Some operation;
-  float window_id wm;
-  Queue.add
-    (fun () ->
-       River_seat.op_start_pointer seat.proxy;
-       River_window.inform_resize_start window.proxy)
-    wm.queue
-;;
-
-let move_window window_id wm =
-  let seat = seat wm in
-  let window = get_window window_id wm in
-  float window_id wm;
-  let operation =
-    Operation.Move
-      { window = window_id
-      ; start_x = window.dimensions.x
-      ; start_y = window.dimensions.y
-      ; dx = 0l
-      ; dy = 0l
-      }
-  in
-  seat.operation <- Some operation;
-  Queue.add (fun () -> River_seat.op_start_pointer seat.proxy) wm.queue
-;;
-
-let resize_delta ~neg ~pos edges d =
-  if Edges.contains neg edges then -d else if Edges.contains pos edges then d else 0l
-;;
-
-let apply_resize wm (seat : Seat.t) =
-  match seat.operation with
-  | Some (Resize { window = window_id; dx; dy; start_rect; edges }) ->
-    let w = start_rect.w + resize_delta ~neg:Edges.left ~pos:Edges.right edges dx in
-    let h = start_rect.h + resize_delta ~neg:Edges.top ~pos:Edges.bottom edges dy in
+let manage_operation wm = function
+  | Operation.Resize { window = window_id; dx; dy; start_rect; edges } ->
+    let resize_delta neg pos d =
+      if Edges.contains neg edges then -d else if Edges.contains pos edges then d else 0l
+    in
+    let w = start_rect.w + resize_delta Edges.left Edges.right dx in
+    let h = start_rect.h + resize_delta Edges.top Edges.bottom dy in
     let window = get_window window_id wm in
     window.dimensions <- { window.dimensions with w; h };
-    float window_id wm
-  | Some (Move _) | None -> ()
+    Wm.float wm window_id
+  | Operation.Move { window = window_id; _ } -> Wm.float wm window_id
 ;;
 
-let apply_resizes wm = List.iter (apply_resize wm) wm.seats
-
-let floating_placements wm (screen : _ Window_set.screen) =
-  let output = get_output screen.output wm in
-  Option.map_or ~default:[] Zipper.to_list screen.workspace.stack
-  |> List.filter_map (fun w ->
-    StringMap.get w wm.window_set.floating |> Option.map (fun float_rect -> float_rect, w))
-  |> List.map (fun (float_rect, w) ->
-    let window = get_window w wm in
-    let rect =
-      Window.place_floating
-        window
-        float_rect
-        ~outer:output.geometry
-        ~border:(Int32.of_int wm.config.border_width)
-    in
-    rect, w)
+let manage_seat wm (seat : Seat.t) =
+  Option.iter (manage_operation wm) seat.operation;
+  if wm.session_locked
+  then (
+    List.iter ~f:River_xkb_binding.disable seat.bindings;
+    List.iter ~f:River_pointer_binding.disable seat.pointer_bindings)
+  else (
+    List.iter ~f:River_xkb_binding.enable seat.bindings;
+    List.iter ~f:River_pointer_binding.enable seat.pointer_bindings)
 ;;
 
-let layout_screen wm (screen : _ Window_set.screen) =
+let manage_seats wm = List.iter ~f:(manage_seat wm) wm.seats
+
+let manage_window wm id (window : Window.t) =
+  if window.unmanaged
+  then (
+    if not (WindowSet.window_mem id wm.window_set)
+    then wm.window_set <- WindowSet.insert_up id wm.window_set;
+    if Window.(has_parent window || is_fixed_sized window)
+    then Wm.float_center wm window.id;
+    River_window.use_ssd window.proxy;
+    wm.config.manage_hook id wm;
+    window.unmanaged <- false)
+;;
+
+let manage_windows wm = Hashtbl.iter (manage_window wm) wm.windows
+
+let manage_output wm id (output : Output.t) =
+  let init_ws group = River_workspace_group.output_add group ~output:output.proxy in
+  if output.uninitialized
+  then (
+    if not (WindowSet.output_mem id wm.window_set)
+    then wm.window_set <- WindowSet.add_screen id wm.window_set;
+    Option.iter init_ws wm.workspace_group;
+    output.uninitialized <- false)
+;;
+
+let manage_outputs wm = Hashtbl.iter (manage_output wm) wm.outputs
+
+let layout_screen wm (screen : _ WindowSet.screen) =
   let output = get_output screen.output wm in
-  let (Layout ((module L), state)) = screen.workspace.layout in
+  let (Layout.Layout ((module L), state)) = screen.workspace.layout in
   let tiled_stack = Option.bind screen.workspace.stack (Zipper.filter (is_tiled wm)) in
   let tiled_workspace = { screen.workspace with layout = state; stack = tiled_stack } in
   let tiles, new_state = L.run_layout wm tiled_workspace output.working_geometry in
-  let floats = floating_placements wm screen in
+  let floats =
+    Option.map_or ~default:[] Zipper.to_list screen.workspace.stack
+    |> List.filter ~f:(is_floating wm)
+    |> List.map ~f:(fun wid ->
+      let rect =
+        Window.Id.Map.find wid wm.window_set.floating |> FloatRect.to_rect output.geometry
+      in
+      wid, rect)
+  in
   let screen =
     match new_state with
     | None -> screen
@@ -202,137 +89,109 @@ let layout_screen wm (screen : _ Window_set.screen) =
   floats @ tiles, screen
 ;;
 
-let arrange wm =
+let place wm (window_id, rect) =
+  let window = get_window window_id wm in
+  let tiled = not (Window.Id.Map.mem window_id wm.window_set.floating) in
+  let bw = Int32.of_int wm.config.border_width in
+  (* float rects store dimensions without border already *)
+  let rect = if tiled then Rect.shrink bw rect else rect in
+  let edges = if tiled then Edges.all else Edges.none in
+  let width = Int32.max 0l rect.w in
+  let height = Int32.max 0l rect.h in
+  window.dimensions <- rect;
+  River_window.propose_dimensions window.proxy ~width ~height;
+  River_node.set_position window.node ~x:rect.x ~y:rect.y;
+  River_window.set_tiled window.proxy ~edges;
+  set_borders wm window.proxy ~focused:false;
+  if tiled then River_node.place_bottom window.node;
+  if Window.has_parent window
+  then (
+    let parent_id = Option.get_exn_or "unreachable" window.parent in
+    let parent = Wm.get_window parent_id wm in
+    River_node.place_above window.node ~other:parent.node);
+  (* hide windows that are still figuring out their dimensions *)
+  if width = 0l && height = 0l
+  then (
+    let output_id = Option.get_exn_or "unreachable" (output_of_window wm window_id) in
+    let output = Wm.get_output output_id wm in
+    let Rect.{ w; h; _ } = output.working_geometry in
+    River_window.set_dimension_bounds window.proxy ~max_width:w ~max_height:h;
+    River_window.hide window.proxy)
+  else River_window.show window.proxy;
+  if WindowSet.is_fullscreen wm.window_set window.id
+  then (
+    let output_id = Option.get_exn_or "unreachable" (output_of_window wm window.id) in
+    let output = Wm.get_output output_id wm in
+    River_window.fullscreen window.proxy ~output:output.proxy;
+    River_window.inform_fullscreen window.proxy)
+  else (
+    River_window.exit_fullscreen window.proxy;
+    River_window.inform_not_fullscreen window.proxy)
+;;
+
+let manage_layout wm =
   let placed, visible =
-    List.fold_map
-      (fun acc screen ->
-         let placed, screen = layout_screen wm screen in
-         placed @ acc, screen)
-      []
-      wm.window_set.visible
+    List.split_map ~f:(layout_screen wm) wm.window_set.visible |> Pair.map_fst List.concat
   in
   wm.window_set <- { wm.window_set with visible };
-  placed
+  List.iter placed ~f:(place wm);
+  Hashtbl.values wm.windows (fun window ->
+    let seen = List.mem_assoc ~eq:Window.Id.equal window.id placed in
+    if not seen then River_window.hide window.proxy)
 ;;
 
-let border_color wm ~focused window_id =
-  let is_focused =
-    (not wm.layer_focus) && Option.equal String.equal focused (Some window_id)
-  in
-  if is_focused then wm.config.focused_border_color else wm.config.normal_border_color
-;;
-
-let output_of_window wm window_id =
-  List.find_map
-    (fun (screen : _ Window_set.screen) ->
-       let windows = Option.map_or ~default:[] Zipper.to_list screen.workspace.stack in
-       if List.mem ~eq:String.equal window_id windows then Some screen.output else None)
-    wm.window_set.visible
-;;
-
-let update_fullscreen wm (window : Window.t) window_id =
-  let wanted = Window_set.is_fullscreen wm.window_set window_id in
-  if wanted && not window.fullscreened
-  then
-    output_of_window wm window_id
-    |> Option.iter (fun output_name ->
-      let output = get_output output_name wm in
-      River_window.fullscreen window.proxy ~output:output.proxy;
-      River_window.inform_fullscreen window.proxy;
-      window.fullscreened <- true)
-  else if window.fullscreened && not wanted
-  then (
-    River_window.exit_fullscreen window.proxy;
-    River_window.inform_not_fullscreen window.proxy;
-    window.fullscreened <- false)
-;;
-
-let place wm ~focused ((rect : Rect.t), window_id) =
-  let window = get_window window_id wm in
-  update_fullscreen wm window window_id;
-  let bw = wm.config.border_width in
-  let inner = Rect.shrink (Int32.of_int bw) rect in
-  let edges = if is_tiled wm window_id then Edges.all else Edges.none in
-  River_window.propose_dimensions window.proxy ~width:inner.w ~height:inner.h;
-  River_node.set_position window.node ~x:inner.x ~y:inner.y;
-  River_window.show window.proxy;
-  River_window.set_tiled window.proxy ~edges;
-  if is_tiled wm window_id then River_node.place_bottom window.node
-  else if is_floating wm window_id && Window.has_parent window then (
-    let parent = Option.get_exn_or "" window.parent in 
-    River_node.place_above window.node ~other:parent.node
-  );
-  let Color.{ r; g; b; a } = border_color wm ~focused window_id in
-  River_window.set_borders
-    window.proxy
-    ~edges:Edges.all
-    ~width:(Int32.of_int bw)
-    ~r
-    ~g
-    ~b
-    ~a;
-  window.dimensions <- inner
-;;
-
-let hide_others wm placed =
-  let visible = List.map snd placed in
-  Window_set.all_windows wm.window_set
-  |> List.filter (fun w -> not @@ List.mem ~eq:String.equal w visible)
-  |> List.map (fun w -> get_window w wm)
-  |> List.iter (fun (w : Window.t) -> River_window.hide w.proxy)
-;;
-
-let focus wm =
-  match Window_set.focused_window wm.window_set with
-  | Some window_id when not wm.layer_focus ->
-    let window = get_window window_id wm in
-    if is_floating wm window_id then River_node.place_top window.node;
-    List.iter
-      (fun (seat : Seat.t) -> River_seat.focus_window seat.proxy ~window:window.proxy)
-      wm.seats
-  | _ -> ()
-;;
-
-let set_default_output wm =
+let manage_focus wm =
   match wm.window_set.visible with
   | [] -> ()
-  | screen :: _ ->
-    let output = get_output screen.output wm in
-    River_layer_shell_output.set_default output.layer_shell_proxy
+  | current_screen :: _ ->
+    let output = get_output current_screen.output wm in
+    River_layer_shell_output.set_default output.layer_shell_proxy;
+    (match current_screen.workspace.stack with
+     | None -> ()
+     | Some { focus; _ } ->
+       let window = get_window focus wm in
+       set_borders wm window.proxy ~focused:true;
+       if is_floating wm focus then River_node.place_top window.node;
+       List.iter ~f:(Seat.focus window.proxy) wm.seats)
 ;;
 
-let manage_workspaces wm =  
+let manage_workspaces wm =
+  let open WindowSet in
   wm.window_set.visible
-  |> List.map (fun (s: _ Window_set.screen) -> s.workspace.tag)
-  |> List.filter_map (fun tag -> StringMap.get tag wm.workspaces)
-  |> List.iter River_workspace.(set_state ~state:State.active);
+  |> List.filter_map ~f:(fun s -> get_workspace s.workspace.tag wm)
+  |> List.iter ~f:River_workspace.(set_state ~state:State.active);
   wm.window_set.hidden
-  |> List.map (fun (w: _ Window_set.workspace) -> w.tag)
-  |> List.filter_map (fun tag -> StringMap.get tag wm.workspaces)
-  |> List.iter River_workspace.(set_state ~state:State.default)
+  |> List.filter_map ~f:(fun w -> get_workspace w.tag wm)
+  |> List.iter ~f:River_workspace.(set_state ~state:State.default)
+;;
 
+let manage_wm wm =
+  if wm.uninitialized
+  then (
+    Restart.load_state wm;
+    wm.uninitialized <- false)
+;;
 
 let manage_start wm =
   run_queue wm;
-  apply_resizes wm;
-  let placed = arrange wm in
-  let focused = Window_set.focused_window wm.window_set in
-  List.iter (place wm ~focused) placed;
-  hide_others wm placed;
-  focus wm;
-  set_default_output wm;
-  manage_workspaces wm
+  manage_wm wm;
+  manage_seats wm;
+  manage_windows wm;
+  manage_outputs wm;
+  manage_workspaces wm;
+  manage_layout wm;
+  manage_focus wm
 ;;
 
 let render_start wm =
-  List.filter_map (fun (s : Seat.t) -> s.operation) wm.seats
-  |> List.iter (function
+  List.filter_map ~f:(fun (s : Seat.t) -> s.operation) wm.seats
+  |> List.iter ~f:(function
     | Operation.Move { window = window_id; start_x; start_y; dx; dy } ->
+      let window = get_window window_id wm in
       let x = start_x + dx in
       let y = start_y + dy in
-      let window = get_window window_id wm in
       window.dimensions <- { window.dimensions with x; y };
-      float window_id wm;
+      Wm.float wm window.id;
       River_node.set_position window.node ~x ~y
     | Operation.Resize { window = window_id; start_rect = { x; y; w; h }; edges; _ } ->
       let window = get_window window_id wm in
@@ -341,6 +200,6 @@ let render_start wm =
       in
       let y = if Edges.contains Edges.top edges then y + h - window.dimensions.h else y in
       window.dimensions <- { window.dimensions with x; y };
-      float window_id wm;
+      Wm.float wm window.id;
       River_node.set_position window.node ~x ~y)
 ;;
