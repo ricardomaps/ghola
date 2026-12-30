@@ -49,45 +49,6 @@ let do_tile window_id = Wm.windows (WindowSet.tile window_id)
 let do_shift tag = fun window wm -> Wm.windows (WindowSet.shift_window tag window) wm
 let do_f f = fun _ wm -> Wm.windows f wm
 
-(* type position = Master | End | Above | Below *)
-(* type focus = Newer | Older *)
-
-(* let insert_down w ws = Window_set.swap_down (Window_set.insert_up w ws) *)
-
-(* let viewing_ws w f ws = *)
-(* match Window_set.workspace_tag_of_window w ws with *)
-(* | None -> ws *)
-(* | Some tag -> *)
-(* let current = Window_set.current_tag ws in *)
-(* ws |> Window_set.view tag |> f |> Window_set.view current *)
-(* ;; *)
-
-(* let insert_position pos foc : unit t = *)
-(* fun w wm -> *)
-(* let ins ws = *)
-(* let place = *)
-(* match pos with *)
-(* | Master -> fun ws -> Window_set.insert_up w (Window_set.focus_master ws) *)
-(* | End -> fun ws -> insert_down w (Window_set.modify' focus_last ws) *)
-(* | Above -> Window_set.insert_up w *)
-(* | Below -> insert_down w *)
-(* in *)
-(* let previously_focused = Window_set.focused_window ws in *)
-(* let ws' = place ws in *)
-(* match previously_focused with *)
-(* | Some p -> Window_set.focus_window p ws' *)
-(* | None -> ws' *)
-(* in *)
-(* let update_focus ws = *)
-(* match foc with *)
-(* | Older -> ws *)
-(* | Newer -> Window_set.focus_window w ws *)
-(* in *)
-(* Wm.windows *)
-(* (viewing_ws w (fun ws -> ws |> Window_set.delete' w |> ins |> update_focus)) *)
-(* wm *)
-(* ;; *)
-
 let first_match rules =
   fun window wm ->
   match List.find_opt (fun (query, _) -> query window wm) rules with

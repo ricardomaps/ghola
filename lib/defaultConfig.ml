@@ -3,6 +3,11 @@ open! Proto
 open Wm
 open Actions
 
+let ( >> ) f g x =
+  f x;
+  g x
+;;
+
 let keys Config.{ modifier; terminal; workspaces; _ } =
   let open River_seat.Modifiers in
   let open Xkbcommon.Keysym in
@@ -28,8 +33,8 @@ let keys Config.{ modifier; terminal; workspaces; _ } =
   ; (modifier lor shift, K_q), exit_wm
   ]
   @ (List.combine_shortest workspaces digit_keys
-     |> List.map (fun (workspace, key) -> (mod4, key), windows (WindowSet.view workspace))
-    )
+     |> List.map (fun (workspace, key) ->
+       (mod4, key), windows (WindowSet.view workspace) >> PointerWarp.warp))
   @ (List.combine_shortest workspaces digit_keys
      |> List.map (fun (workspace, key) ->
        (mod4 lor ctrl, key), windows (WindowSet.greedy_view workspace)))
@@ -78,7 +83,7 @@ let config : _ Config.t =
   ; startup_hook
   ; manage_hook
   ; focus_follows_mouse = false
-  ; border_width = 2
+  ; border_width = 2l
   ; normal_border_color = Color.of_int 0x000000FF
   ; focused_border_color = Color.of_int 0xFF0000FF
   }

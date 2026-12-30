@@ -15,7 +15,7 @@ module L = struct
 
   let tile n nmaster ratio rect =
     let open Rect in
-    if nmaster >= n || nmaster = 0
+    if nmaster >= n || nmaster <= 0
     then split_vertically n rect
     else (
       (* named pupil so we stay woke *)

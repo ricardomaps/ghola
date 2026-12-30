@@ -1,5 +1,5 @@
 open Ppx_yojson_conv_lib.Yojson_conv.Primitives
-open Containers
+open ContainersLabels
 module M = Window.Id.Map
 module S = Window.Id.Set
 
@@ -37,18 +37,18 @@ let create layout tags =
   if List.is_empty tags
   then invalid_arg "Window_set.create called with empty tag list"
   else (
-    let workspaces = List.map (fun tag -> { tag; layout; stack = None }) tags in
+    let workspaces = List.map ~f:(fun tag -> { tag; layout; stack = None }) tags in
     { visible = []; hidden = workspaces; floating = M.empty; fullscreen = S.empty })
 ;;
 
 let workspaces window_set =
-  let seen = List.map (fun screen -> screen.workspace) window_set.visible in
+  let seen = List.map ~f:(fun screen -> screen.workspace) window_set.visible in
   seen @ window_set.hidden
 ;;
 
 let all_windows window_set =
   workspaces window_set
-  |> List.concat_map (fun workspace ->
+  |> List.concat_map ~f:(fun workspace ->
     Option.map_or ~default:[] Zipper.to_list workspace.stack)
 ;;
 
@@ -58,7 +58,7 @@ let window_mem window_id window_set =
 
 let output_mem name window_set =
   window_set.visible
-  |> List.map (fun screen -> screen.output)
+  |> List.map ~f:(fun screen -> screen.output)
   |> List.mem ~eq:Output.Id.equal name
 ;;
 
@@ -115,6 +115,7 @@ let focus_down window_set = map_stack Zipper.focus_down window_set
 let swap_up window_set = map_stack Zipper.swap_up window_set
 let swap_down window_set = map_stack Zipper.swap_down window_set
 let focus_master window_set = map_stack Zipper.focus_master window_set
+let focus_last window_set = map_stack Zipper.focus_last window_set
 let swap_master window_set = map_stack Zipper.swap_master window_set
 let shift_master window_set = map_stack Zipper.shift_master window_set
 
@@ -124,23 +125,29 @@ let insert_up window =
     (fun stack -> Some (Zipper.insert_up window stack))
 ;;
 
+let insert_down window =
+  update_stack
+    ~default:(Some (Zipper.singleton window))
+    (fun stack -> Some (Zipper.insert_down window stack))
+;;
+
 let lookup_workspace output window_set =
   window_set.visible
-  |> List.find_opt (fun screen -> Output.Id.equal screen.output output)
+  |> List.find_opt ~f:(fun screen -> Output.Id.equal screen.output output)
   |> Option.map (fun screen -> screen.workspace.tag)
 ;;
 
 let tag_mem tag window_set =
   workspaces window_set
-  |> List.map (fun workspace -> workspace.tag)
+  |> List.map ~f:(fun workspace -> workspace.tag)
   |> List.mem ~eq:String.equal tag
 ;;
 
 let map_workspaces f window_set =
   let f_screen screen = { screen with workspace = f screen.workspace } in
   { window_set with
-    visible = List.map f_screen window_set.visible
-  ; hidden = List.map f window_set.hidden
+    visible = List.map ~f:f_screen window_set.visible
+  ; hidden = List.map ~f window_set.hidden
   }
 ;;
 
@@ -148,8 +155,8 @@ let map_layouts f window_set =
   let f_workspace w = { w with layout = f w.layout } in
   let f_screen s = { s with workspace = f_workspace s.workspace } in
   { window_set with
-    visible = List.map f_screen window_set.visible
-  ; hidden = List.map f_workspace window_set.hidden
+    visible = List.map ~f:f_screen window_set.visible
+  ; hidden = List.map ~f:f_workspace window_set.hidden
   }
 ;;
 
@@ -160,9 +167,9 @@ let rename_tag old_tag new_tag window_set =
 
 let find_tag window window_set =
   workspaces window_set
-  |> List.find_opt (fun workspace ->
+  |> List.find_opt ~f:(fun workspace ->
     let windows = Option.map_or ~default:[] Zipper.to_list workspace.stack in
-    List.memq window windows)
+    List.memq window ~set:windows)
   |> Option.map (fun workspace -> workspace.tag)
 ;;
 
@@ -217,8 +224,8 @@ let remove_window window_id window_set =
     { ws with stack = Option.bind ws.stack f }
   in
   let delete_from_screen s = { s with workspace = delete_from_workspace s.workspace } in
-  { visible = List.map delete_from_screen window_set.visible
-  ; hidden = List.map delete_from_workspace window_set.hidden
+  { visible = List.map ~f:delete_from_screen window_set.visible
+  ; hidden = List.map ~f:delete_from_workspace window_set.hidden
   ; floating = M.remove window_id window_set.floating
   ; fullscreen = S.remove window_id window_set.fullscreen
   }
@@ -241,7 +248,14 @@ let unfullscreen window window_set =
 ;;
 
 let is_floating window_set window = M.mem window window_set.floating
+let is_tiled window_set window = not (is_floating window_set window)
 let is_fullscreen window_set window = S.mem window window_set.fullscreen
+
+let is_screen_focus window_id window_set =
+  let is_focus Zipper.{ focus; _ } = Window.Id.equal window_id focus in
+  List.exists window_set.visible ~f:(fun screen ->
+    Option.for_all is_focus screen.workspace.stack)
+;;
 
 let on_workspace tag f window_set =
   map_workspaces (fun w -> if String.equal w.tag tag then f w else w) window_set

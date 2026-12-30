@@ -10,7 +10,7 @@ type ('wm, 'layout) t =
   ; workspaces : string list
   ; layout : 'layout
   ; focus_follows_mouse : bool
-  ; border_width : int
+  ; border_width : int32
   ; normal_border_color : Color.t
   ; focused_border_color : Color.t
   ; startup_hook : 'wm -> unit

@@ -34,5 +34,5 @@ let () =
       Printf.eprintf
         "Could not compile config at %s, starting ghola with default config"
         Directories.config_dir;
-      Launch.run env Default.config)
+      Launch.run env DefaultConfig.config)
 ;;

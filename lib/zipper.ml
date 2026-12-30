@@ -47,6 +47,8 @@ let focus_master stack =
   | x :: xs -> { focus = x; up = []; down = xs @ (stack.focus :: stack.down) }
 ;;
 
+let focus_last stack = mirrored focus_master stack
+
 let focus_up stack =
   match stack.up with
   | x :: xs -> { focus = x; up = xs; down = stack.focus :: stack.down }
@@ -63,6 +65,7 @@ let swap_up stack =
 
 let swap_down stack = mirrored swap_up stack
 let insert_up x stack = { stack with focus = x; down = stack.focus :: stack.down }
+let insert_down x stack = { stack with focus = x; up = stack.focus :: stack.up }
 let shift_master stack = { stack with up = []; down = List.rev stack.up @ stack.down }
 
 let swap_master stack =

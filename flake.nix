@@ -64,6 +64,7 @@
               ocaml-lsp
               ocamlformat
               utop
+              ocaml-print-intf
             ];
           };
         });

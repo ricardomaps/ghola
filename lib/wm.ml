@@ -76,7 +76,9 @@ let remove_window (id : Window.Id.t) wm =
     let w_opt = Option.map Operation.window seat.operation in
     if Option.equal Window.Id.equal w_opt (Some id) then cancel_operation seat wm);
   if Option.equal Window.Id.equal wm.hovered_window (Some id)
-  then wm.hovered_window <- None
+  then wm.hovered_window <- None;
+  Hashtbl.values wm.windows (fun (window : Window.t) ->
+    if Option.equal Window.Id.equal window.parent (Some id) then window.parent <- None)
 ;;
 
 let remove_output (id : Output.Id.t) wm =

@@ -17,6 +17,7 @@ type t =
   ; mutable min_height : int32
   ; mutable max_height : int32
   ; mutable unreliable_pid : int32 option
+  ; mutable hidden : bool
   }
 
 let create proxy =
@@ -34,6 +35,7 @@ let create proxy =
   ; min_height = 0l
   ; max_height = 0l
   ; unreliable_pid = None
+  ; hidden = false
   }
 ;;
 

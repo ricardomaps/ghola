@@ -22,8 +22,8 @@ let rec apply r d =
   | Replace s -> s
   | Prepend s -> s ^ " " ^ d
   | Append s -> d ^ " " ^ s
-  | Prepend_words ws -> String.concat " " (words d @ [ ws ])
-  | Append_words ws -> String.concat " " (ws :: words d)
+  | Append_words ws -> String.concat " " (words d @ [ ws ])
+  | Prepend_words ws -> String.concat " " (ws :: words d)
   | Cut_left n -> String.drop n d
   | Cut_right n -> String.take (String.length d - n) d
   | Cut_words_left n -> words d |> List.drop n |> String.concat " "

@@ -6,28 +6,28 @@ module Layout = struct
   open Ppx_yojson_conv_lib.Yojson_conv.Primitives
 
   type t =
-    { slave : Window.Id.t option
-    ; delta : float
-    ; split : float
+    { pupil : Window.Id.t option
+    ; ratio : float
+    ; ratio_increment : float
     }
   [@@deriving yojson]
 
   let description _ = "Two Pane"
 
   let focused_master t ~focus ~down rect =
-    let left, right = Rect.split_horizontally_by t.split rect in
+    let left, right = Rect.split_horizontally_by t.ratio rect in
     match down with
-    | [] -> [ focus, rect ], Some { t with slave = None }
+    | [] -> [ focus, rect ], Some { t with pupil = None }
     | next :: _ ->
-      (match t.slave with
+      (match t.pupil with
        | Some win when List.mem win down && focus <> win ->
          [ focus, left; win, right ], None
-       | Some _ | None -> [ focus, left; next, right ], Some { t with slave = Some next })
+       | Some _ | None -> [ focus, left; next, right ], Some { t with pupil = Some next })
   ;;
 
   let focused_slave t ~focus ~master rect =
-    let left, right = Rect.split_horizontally_by t.split rect in
-    [ master, left; focus, right ], Some { t with slave = Some focus }
+    let left, right = Rect.split_horizontally_by t.ratio rect in
+    [ master, left; focus, right ], Some { t with pupil = Some focus }
   ;;
 
   let run_layout _wm (ws : t WindowSet.workspace) rect =
@@ -42,11 +42,13 @@ module Layout = struct
 
   let handle_message _wm t (msg : Message.t) =
     match msg with
-    | Shrink -> Some { t with split = Float.max 0. (t.split -. t.delta) }
-    | Expand -> Some { t with split = Float.min 1. (t.split +. t.delta) }
-    | Restart.Restore (nw, _) -> Some { t with slave = Option.bind t.slave nw }
+    | Shrink -> Some { t with ratio = Float.max 0. (t.ratio -. t.ratio_increment) }
+    | Expand -> Some { t with ratio = Float.min 1. (t.ratio_increment +. t.ratio) }
+    | Restart.Restore (nw, _) -> Some { t with pupil = Option.bind t.pupil nw }
     | _ -> None
   ;;
 end
 
-let two_pane ~delta ~split = Layout ((module Layout), { slave = None; delta; split })
+let two_pane ~ratio ~ratio_increment =
+  Layout ((module Layout), { pupil = None; ratio; ratio_increment })
+;;

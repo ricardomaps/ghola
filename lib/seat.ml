@@ -1,19 +1,6 @@
 open Proto
 open Containers
-
-module Id = struct
-  type t = int
-
-  let next = ref (-1)
-
-  let create () =
-    incr next;
-    !next
-  ;;
-
-  let equal = Int.equal
-  let compare = Int.compare
-end
+module Id = Id.Make ()
 
 type t =
   { proxy : [ `V4 ] River_seat.t
@@ -52,5 +39,3 @@ let destroy seat =
   River_seat.destroy seat.proxy;
   Wayland.Proxy.delete seat.proxy
 ;;
-
-let focus window seat = River_seat.focus_window seat.proxy ~window
