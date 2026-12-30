@@ -38,6 +38,8 @@
               yojson
               ppx_yojson_conv
             ];
+
+            passthru.providedSessions = [ "ghola" ];
           };
         });
 

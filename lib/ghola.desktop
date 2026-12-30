@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Ghola
+Comment=An Xmonad-like window manager for River
+Exec=river -c ghola
+Type=Application
+
