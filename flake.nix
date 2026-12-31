@@ -15,32 +15,9 @@
       packages = forAllSystems (system:
         let
           pkgs = pkgsFor system;
-          ocamlPackages = pkgs.ocamlPackages;
         in
         {
-          default = ocamlPackages.buildDunePackage {
-            pname = "ghola";
-            version = "0.1.0";
-
-            src = ./.;
-
-            nativeBuildInputs = with ocamlPackages; [
-              wayland
-            ];
-
-            propagatedBuildInputs = with ocamlPackages; [
-              xkbcommon
-              wayland
-              xdg
-              eio
-              eio_main
-              containers
-              yojson
-              ppx_yojson_conv
-            ];
-
-            passthru.providedSessions = [ "ghola" ];
-          };
+          default = pkgs.callPackage ./default.nix { };
         });
 
       devShells = forAllSystems (system:
@@ -49,15 +26,6 @@
           ocamlPackages = pkgs.ocamlPackages;
         in
         {
-          test = pkgs.mkShell {
-            inputsFrom = [ self.packages.${system}.default ];
-            nativeBuildInputs = with ocamlPackages; [
-              ocaml
-              findlib
-              self.packages.${system}.default
-            ];
-          };
-
           default = pkgs.mkShell {
             inputsFrom = [ self.packages.${system}.default ];
             nativeBuildInputs = with ocamlPackages; [
