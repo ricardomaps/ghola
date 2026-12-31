@@ -1,5 +1,15 @@
 open Layout
 
+let set_layout layout (wm : _ Wm.t) =
+  wm.window_set
+  <- WindowSet.map_current_workspace
+       (fun current ->
+          let (Layout ((module L), l)) = current.layout in
+          ignore @@ L.handle_message wm l Message.ReleaseResources;
+          { current with layout })
+       wm.window_set
+;;
+
 let send_message message wm =
   Wm.windows
     (WindowSet.map_current_workspace (fun current ->

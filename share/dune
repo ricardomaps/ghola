@@ -1,0 +1,4 @@
+(install
+ (section share_root)
+ (files
+  (ghola.desktop as wayland-sessions/ghola.desktop)))

@@ -6,8 +6,3 @@
  (preprocess
   (pps ppx_yojson_conv))
  (libraries river containers wayland xkbcommon eio_main xdg))
-
-(install
- (section share_root)
- (files
-  (ghola.desktop as wayland-sessions/ghola.desktop)))

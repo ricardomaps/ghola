@@ -90,7 +90,7 @@ let restore (wm : _ Wm.t) snapshot =
   let new_window_id old_id = Window.Id.Map.find_opt old_id window_id_map in
   let new_output_id old_id = Output.Id.Map.find_opt old_id output_id_map in
   wm.window_set <- restore_window_set new_window_id new_output_id snapshot.window_set;
-  Commands.broadcast_message (Restore (new_window_id, new_output_id)) wm
+  LayoutOps.broadcast_message (Restore (new_window_id, new_output_id)) wm
 ;;
 
 let save_state (wm : _ Wm.t) =

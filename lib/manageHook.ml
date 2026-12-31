@@ -65,11 +65,10 @@ module Infix = struct
   let ( || ) query1 query2 = fun w wm -> query1 w wm || query2 w wm
   let ( >>= ) = bind
   let ( >|= ) q f = map f q
-end
-
-module Syntax = struct
   let ( let+ ) q f = map f q
   let ( and+ ) = both
   let ( let* ) = bind
   let ( and* ) = both
 end
+
+include Infix

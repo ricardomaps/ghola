@@ -71,7 +71,7 @@ let gen_squeeze dir ratio rect windows =
     Array.iteri sizes ~f:(fun i s ->
       totals.(i) <- (s +. if i = 0 then 0. else totals.(i - 1)));
     let ratios =
-      List.init (n - 1) ~f:(fun i ->
+      List.init ~len:(n - 1) ~f:(fun i ->
         let j = n - 1 - i in
         sizes.(j) /. totals.(j - 1))
     in

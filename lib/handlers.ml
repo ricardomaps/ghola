@@ -105,10 +105,10 @@ let window_handler wm window =
     method user_data = User_data (Window window)
 
     method on_pointer_resize_requested _ ~seat:_ ~edges =
-      Wm.schedule_manage wm (fun () -> Actions.resize_window ~edges window.id wm)
+      Wm.schedule_manage wm (fun () -> Actions.Mouse.resize_window ~edges window.id wm)
 
     method on_pointer_move_requested _ ~seat:_ =
-      Wm.schedule_manage wm (fun () -> Actions.move_window window.id wm)
+      Wm.schedule_manage wm (fun () -> Actions.Mouse.move_window window.id wm)
 
     method on_dimensions _ ~width ~height =
       window.dimensions <- { window.dimensions with w = width; h = height };
